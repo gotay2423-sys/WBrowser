@@ -33,7 +33,7 @@ function add_cache_event_toasts() {
     
 
     if (!navigator.onLine) {
-        showToast('   ★ Offline', 300000); 
+        showToast('★ Offline / Cached Mode (127.0.0.1 DNS)', 600000);
     }
 
 
@@ -45,19 +45,29 @@ function add_cache_event_toasts() {
     appCache.addEventListener('cached', function (e) {
         // Esperar 2 segundos antes de mostrar el mensaje
         setTimeout(function() {
-            showToast('★ Successfully ! ㋡');
+            showToast('★ Cached / Ready for 127.0.0.1 DNS ✓', 8000);
         }, 2000);
     }, false);
 
 
+    appCache.addEventListener('noupdate', function (e) {
+        showToast('★ Cache OK / Ready for 127.0.0.1 DNS ✓', 8000);
+    }, false);
+
+
+    appCache.addEventListener('error', function (e) {
+        showToast('★ Cache update failed — running from cached copy', 10000);
+    }, false);
+
+
     appCache.addEventListener('obsolete', function (e) {
-        showToast('Clear cache and restart');
+        showToast('Clear cache and restart', 10000);
     }, false);
 
 
     appCache.addEventListener('updateready', function (e) {
         if (window.applicationCache.status == window.applicationCache.UPDATEREADY) {
-            showToast('Site was updated. Refresh ',8000);
+            showToast('Site was updated. Refresh ', 8000);
         }
     }, false);
 

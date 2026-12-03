@@ -1,14 +1,15 @@
 CACHE MANIFEST 
-# add pinned site relapse 04/10/26 00:09 #
+# add pinned site relapse 04/10/26 00:09 # lonely-host 127.0.0.1 dns fix 12/03/26 #
 background3.mp4
 background.mp4
 wallpaper-ps5.mp4
-README.md
 appcache_handler.js
-cache3.appcache3
 custom_host_stuff.js
 index.html
 main.css
+
+NETWORK:
+*
 
 
 

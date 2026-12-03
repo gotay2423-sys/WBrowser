@@ -10,6 +10,8 @@ function onload_setup() {
         if (!Array.isArray(parsed) || parsed.length === 0 || !parsed[0].url) {
             throw new Error("formato incorrecto");
         }
+        // Fusionar nuevos defaults (p. ej. lonely-host) sin perder los favoritos del usuario
+        merge_default_pinned(parsed);
     } catch (e) {
         localStorage.setItem("redirector_pinned", JSON.stringify(default_pinned_websites));
     }
@@ -20,64 +22,85 @@ function onload_setup() {
     let redirector = document.getElementById("redirector-view");
     let center_view = document.getElementById("center-view");
 
-    let isTransitionInProgress = false;
+    // index.html no define #redirector-view / #center-view: solo aplicar la
+    // transición si ambos existen para evitar un TypeError y perder el listener.
+    if (redirector && center_view) {
+        let isTransitionInProgress = false;
 
-    center_view.style.transition = "left 0.4s ease, opacity 0.25s ease";
-    center_view.style.pointerEvents = "auto";
-    center_view.style.opacity = "1";
-    redirector.style.pointerEvents = "none";
-    redirector.style.opacity = "0";
+        center_view.style.transition = "left 0.4s ease, opacity 0.25s ease";
+        center_view.style.pointerEvents = "auto";
+        center_view.style.opacity = "1";
+        redirector.style.pointerEvents = "none";
+        redirector.style.opacity = "0";
 
-    window.addEventListener('keydown', function (event) {
-        if (event.keyCode == 51 || event.keyCode == 118) {
-            if (isTransitionInProgress || window.jb_in_progress || window.jb_started) {
-                return;
-            }
-            isTransitionInProgress = true;
-            if (redirector.style.left == "-100%") {
-                redirector.style.left = "-30%";
-                setTimeout(() => {
-                    redirector.style.transition = "left 0.4s ease, opacity 0.25s ease";
-                    center_view.style.pointerEvents = "none";
-                    center_view.style.opacity = "0";
-                    redirector.style.pointerEvents = "auto";
-                    redirector.style.opacity = "1";
-                    redirector.style.left = "0";
+        window.addEventListener('keydown', function (event) {
+            if (event.keyCode == 51 || event.keyCode == 118) {
+                if (isTransitionInProgress || window.jb_in_progress || window.jb_started) {
+                    return;
+                }
+                isTransitionInProgress = true;
+                if (redirector.style.left == "-100%") {
+                    redirector.style.left = "-30%";
+                    setTimeout(() => {
+                        redirector.style.transition = "left 0.4s ease, opacity 0.25s ease";
+                        center_view.style.pointerEvents = "none";
+                        center_view.style.opacity = "0";
+                        redirector.style.pointerEvents = "auto";
+                        redirector.style.opacity = "1";
+                        redirector.style.left = "0";
+                        center_view.style.left = "30%";
+                        setTimeout(() => {
+                            center_view.style.transition = "none";
+                            center_view.style.left = "100%";
+                            isTransitionInProgress = false;
+                        }, 420);
+                    }, 10);
+                } else {
                     center_view.style.left = "30%";
                     setTimeout(() => {
-                        center_view.style.transition = "none";
-                        center_view.style.left = "100%";
-                        isTransitionInProgress = false;
-                    }, 420);
-                }, 10);
-            } else {
-                center_view.style.left = "30%";
-                setTimeout(() => {
-                    center_view.style.transition = "left 0.4s ease, opacity 0.25s ease";
-                    center_view.style.pointerEvents = "auto";
-                    center_view.style.opacity = "1";
-                    redirector.style.pointerEvents = "none";
-                    redirector.style.opacity = "0";
-                    redirector.style.left = "-30%";
-                    center_view.style.left = "0";
-                    setTimeout(() => {
-                        redirector.style.transition = "none";
-                        redirector.style.left = "-100%";
-                        isTransitionInProgress = false;
-                    }, 420);
-                }, 10);
+                        center_view.style.transition = "left 0.4s ease, opacity 0.25s ease";
+                        center_view.style.pointerEvents = "auto";
+                        center_view.style.opacity = "1";
+                        redirector.style.pointerEvents = "none";
+                        redirector.style.opacity = "0";
+                        redirector.style.left = "-30%";
+                        center_view.style.left = "0";
+                        setTimeout(() => {
+                            redirector.style.transition = "none";
+                            redirector.style.left = "-100%";
+                            isTransitionInProgress = false;
+                        }, 420);
+                    }, 10);
+                }
             }
-        }
-    });
+        });
+    }
+}
 
-    create_redirector_buttons();
+// Añade a la lista existente los defaults que falten (por URL), preservando el orden del usuario.
+function merge_default_pinned(existing) {
+    let changed = false;
+    for (let i = 0; i < default_pinned_websites.length; i++) {
+        let def = default_pinned_websites[i];
+        let present = existing.some(function (entry) {
+            let url = typeof entry === "string" ? entry : entry.url;
+            return url === def.url;
+        });
+        if (!present) {
+            existing.push({ url: def.url, label: def.label });
+            changed = true;
+        }
+    }
+    if (changed) {
+        localStorage.setItem("redirector_pinned", JSON.stringify(existing));
+    }
 }
 
 function redirectorGo() {
     let redirector_input = document.getElementById("redirector-input");
-    let redirector_input_value = redirector_input.value;
-    if (redirector_input_value == "" || redirector_input_value == "https://") {
-        showToast("Enter a valid URL.");
+    let redirector_input_value = redirector_input.value.trim();
+    if (redirector_input_value == "" || redirector_input_value == "https://" || redirector_input_value == "http://") {
+        showToast("Enter a valid URL.", 3000);
         return;
     }
 
@@ -95,6 +118,8 @@ function redirectorGo() {
 }
 
 const default_pinned_websites = [
+    { url: "http://lonely-host.duckdns.org", label: "lonely-host Hub" },
+    { url: "http://lonely-host.duckdns.org/ps5/index.html?realm=midgard&v=5.8", label: "PS5 Host" },
     { url: "https://ps5xploit.github.io/umtx/", label: "1.xx - 5.xx" },
     { url: "https://ps5xploit.github.io/relapse/", label: "7.xx - 13.60" },
     { url: "http://ps5shopappkg.pages.dev/", label: "Shop Appkg" }
@@ -233,8 +258,13 @@ function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function showToast(message) {
+function showToast(message, duration) {
     const toastContainer = document.getElementById('toast-container');
+    if (!toastContainer) {
+        return;
+    }
+    const lifetime = (typeof duration === 'number' && duration > 0) ? duration : 2000;
+
     const toast = document.createElement('div');
     toast.className = 'toast';
     toast.textContent = message;
@@ -248,7 +278,9 @@ function showToast(message) {
         toast.addEventListener('transitionend', () => {
             toast.remove();
         });
-    }, 2000);
+        // Respaldo por si transitionend no dispara (WebKit antiguo)
+        setTimeout(() => { if (toast.parentNode) { toast.remove(); } }, 600);
+    }, lifetime);
 }
 
 
