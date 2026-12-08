@@ -25,6 +25,18 @@ function get_appcache_state() {
     }
 }
 
+// True when WBrowser is being served straight from loopback (127.0.0.1 /
+// localhost), i.e. the PS5's DNS is answering locally. In that mode the
+// FALLBACK entry in cache3.appcache3 is what keeps navigation bootable.
+function is_loopback_dns_active() {
+    try {
+        var host = (window.location.hostname || '').toLowerCase();
+        return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+    } catch (e) {
+        return false;
+    }
+}
+
 function add_cache_event_toasts() {
     var appCache = window.applicationCache;
 
@@ -33,8 +45,12 @@ function add_cache_event_toasts() {
         return;
     }
 
-    if (!navigator.onLine) {
-        showToast('\u2605 Offline / Cached Mode', 600000);
+    if (is_loopback_dns_active()) {
+        showToast('\u2605 127.0.0.1 DNS \u2014 AppCache FALLBACK active', 8000);
+    }
+
+    if (navigator.onLine === false) {
+        showToast('\u2605 Offline / Cached Mode (127.0.0.1 DNS)', 600000);
     }
 
     appCache.addEventListener('checking', function () {
@@ -52,12 +68,12 @@ function add_cache_event_toasts() {
     appCache.addEventListener('cached', function () {
         // Wait 2 seconds before showing the message
         setTimeout(function () {
-            showToast('\u2605 Cached / Ready for offline use \u2713', 8000);
+            showToast('\u2605 Cached / Ready for 127.0.0.1 DNS \u2713', 8000);
         }, 2000);
     }, false);
 
     appCache.addEventListener('noupdate', function () {
-        showToast('\u2605 Cache OK / Ready for offline use \u2713', 8000);
+        showToast('\u2605 Cache OK / Ready for 127.0.0.1 DNS \u2713', 8000);
     }, false);
 
     appCache.addEventListener('error', function () {
