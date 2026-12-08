@@ -93,25 +93,63 @@ document.addEventListener("DOMContentLoaded", function () {
     document.addEventListener("keyup", manejarKeyUp);
 </script>
 
-<video id="background-video" autoplay loop muted>
-    <source id="video-source" src="wallpaper-ps5.mp4" type="video/mp4">
-    Your browser does not support the video element.
-</video>
+<!-- Source is attached by script only when Lite Mode is off, so PS5 never
+     downloads a background MP4 during exploit-safe operation. -->
+<video id="background-video" loop muted playsinline></video>
 
 <script>
-    const videos = ["wallpaper-ps5.mp4", "background.mp4", "background3.mp4"]; // Lista de videos
-    let index = 0;
-    const videoElement = document.getElementById("background-video");
-    const sourceElement = document.getElementById("video-source");
-
-    function changeVideo() {
-        index = (index + 1) % videos.length; // Alternar entre los tres videos
-        sourceElement.src = videos[index];
-        videoElement.load(); // Recargar el video con la nueva fuente
-        videoElement.play(); // Reproducir el nuevo video
+    // Lite / Exploit-Safe mode: skip the looping background videos entirely on
+    // PS5 (or whenever the user opted in) so WebKit keeps GPU/RAM headroom.
+    function wb_lite_mode_active() {
+        try {
+            var stored = localStorage.getItem("wbrowser_lite_mode");
+            if (stored === "1") return true;
+            if (stored === "0") return false;
+        } catch (e) {}
+        return /PlayStation 5/i.test(navigator.userAgent || "");
     }
 
-    setInterval(changeVideo, 40000); // Cambia de video cada 40 segundos
+    var videos = ["wallpaper-ps5.mp4", "background.mp4", "background3.mp4"];
+    var index = 0;
+    var videoElement = null;
+    var videoTimer = null;
+
+    function wb_stop_background_video() {
+        if (videoTimer) { clearInterval(videoTimer); videoTimer = null; }
+        if (videoElement) {
+            try { videoElement.pause(); } catch (e) {}
+            videoElement.removeAttribute("src");
+            try { videoElement.load(); } catch (e) {}
+            if (videoElement.parentNode) { videoElement.parentNode.removeChild(videoElement); }
+        }
+        videoElement = null;
+    }
+
+    function wb_start_background_video() {
+        if (videoElement || wb_lite_mode_active()) return;
+        videoElement = document.getElementById("background-video");
+        if (!videoElement) return;
+        if (!videoElement.getAttribute("src")) {
+            videoElement.setAttribute("src", videos[index]);
+        }
+        try { videoElement.play(); } catch (e) {}
+        if (!videoTimer) videoTimer = setInterval(changeVideo, 40000);
+    }
+
+    function changeVideo() {
+        if (!videoElement) return;
+        index = (index + 1) % videos.length;
+        videoElement.setAttribute("src", videos[index]);
+        try { videoElement.load(); } catch (e) {}
+        try { videoElement.play(); } catch (e) {}
+    }
+
+    window.wb_stop_background_video = wb_stop_background_video;
+    window.wb_start_background_video = wb_start_background_video;
+
+    if (!wb_lite_mode_active()) {
+        document.addEventListener("DOMContentLoaded", wb_start_background_video);
+    }
 </script>
 
   
@@ -154,8 +192,9 @@ document.addEventListener("DOMContentLoaded", function () {
             </div>
 
             <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px; padding-left: 30px; padding-right: 30px; padding-top: 10px;">
-                <a class="btn" href="http://lonely-host.duckdns.org" tabindex="10" title="lonely-host Hub (http)" style="width: auto; padding: 8px 18px; line-height: 28px;">☁ lonely-host Hub</a>
-                <a class="btn" href="http://lonely-host.duckdns.org/ps5/index.html?realm=midgard&amp;v=5.8" tabindex="10" title="Launch PS5 Host (http, 127.0.0.1 DNS)" style="width: auto; padding: 8px 18px; line-height: 28px;">🚀 Launch PS5 Host</a>
+                <a class="btn" href="https://lonely-host.duckdns.org/" tabindex="10" title="lonely-host Hub (https)" style="width: auto; padding: 8px 18px; line-height: 28px;">☁ lonely-host Hub</a>
+                <a class="btn" href="https://lonely-host.duckdns.org/ps5/" tabindex="10" title="Launch PS5 Host (https, service worker ready)" style="width: auto; padding: 8px 18px; line-height: 28px;">🚀 Launch PS5 Host</a>
+                <button type="button" id="liteToggle" class="btn" tabindex="10" title="Low-RAM mode" style="width: auto; padding: 8px 18px; line-height: 28px;">⚡ LITE MODE</button>
             </div>
 
             <div style="display: flex; flex-direction: row; max-width: 100%; padding-left: 50px; padding-right: 50px;">

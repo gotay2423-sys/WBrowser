@@ -185,3 +185,31 @@ background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAABICAI
     opacity: 0;
     transform: translateX(100%); /* Cambiado para que desaparezca hacia la derecha */
 }
+
+/* --------------------------------------------------------------------------
+   Lite / Exploit-Safe Mode (PS5)
+   No background video, no GPU-composited layers: just a flat dark gradient.
+   Keeps WebKit heap and GPU memory free while the kernel exploit runs.
+   -------------------------------------------------------------------------- */
+.lite-mode video {
+    display: none !important;
+}
+
+.lite-mode body {
+    background: linear-gradient(180deg, #0a0d14 0%, #05070c 100%) !important;
+}
+
+.lite-mode .toast {
+    box-shadow: none;
+    transition: opacity 0.2s;
+}
+
+.lite-mode .btn,
+.lite-mode .icon-btn {
+    transition: none;
+}
+
+#liteToggle {
+    width: auto;
+    cursor: pointer;
+}
