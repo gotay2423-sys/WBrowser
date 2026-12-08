@@ -101,31 +101,35 @@ function merge_default_pinned(existing) {
     return changed;
 }
 
-// Canonical Lonely-host origin. Plain HTTP cannot register a Service Worker on
-// a non-localhost origin, so every shortcut must use HTTPS.
-const LONELY_HOST_ORIGIN = "https://lonely-host.duckdns.org";
+// Canonical Lonely-host origin. Plain HTTP is mandatory on the PS5: its WebKit
+// stalls or blocks plain exploit pages behind HTTPS/TLS handshakes, and HTTPS
+// cannot be served at all when 127.0.0.1 DNS points the name at a LAN host.
+// Local PC hosts (192.168.x.x:8000) and loopback work over HTTP too.
+const LONELY_HOST_ORIGIN = "http://lonely-host.duckdns.org";
 const LONELY_HOST_PS5_URL = LONELY_HOST_ORIGIN + "/ps5/";
 
-// Rewrites legacy pins (plain-HTTP hub, and /ps5/index.html?realm=...&v=...)
-// to the canonical HTTPS URLs in place. Custom user pins are left untouched,
-// and the user's pin order is preserved.
+// Rewrites legacy pins (HTTPS hub/ps5, and /ps5/index.html?realm=...&v=...)
+// to the canonical plain-HTTP URLs in place. Custom user pins are left
+// untouched, and the user's pin order is preserved.
 function migrate_legacy_lonely_pins(pinned) {
     let changed = false;
     for (let i = 0; i < pinned.length; i++) {
         let entry = pinned[i];
         let url = typeof entry === "string" ? entry : entry.url;
-        if (typeof url !== "string" || url.indexOf("lonely-host.duckdns.org") === -1) {
+        if (typeof url !== "string") {
             continue;
         }
 
-        let migrated = null;
-        if (/\/ps5(\/|\/index\.html)?(\?|$)/.test(url)) {
-            migrated = LONELY_HOST_PS5_URL;
-        } else if (/^http:\/\/lonely-host\.duckdns\.org\/?$/.test(url)) {
-            migrated = LONELY_HOST_ORIGIN + "/";
+        let match = /^(?:https?):\/\/lonely-host\.duckdns\.org(?::\d+)?(\/[^\s]*)?$/i.exec(url);
+        if (!match) {
+            continue;
         }
+        let path = match[1] || "/";
+        let migrated = /^\/ps5(?:\/|$|\/index\.html)/i.test(path)
+            ? LONELY_HOST_PS5_URL
+            : LONELY_HOST_ORIGIN + "/";
 
-        if (!migrated || url === migrated) {
+        if (url === migrated) {
             continue;
         }
         if (typeof entry === "string") {
@@ -138,25 +142,40 @@ function migrate_legacy_lonely_pins(pinned) {
     return changed;
 }
 
+// PS5 WebKit silently upgrades or fails bare hosts, so the redirector always
+// pins an explicit scheme: plain HTTP for anything the user typed without one.
+function normalize_redirect_url(value) {
+    let url = (value || "").trim();
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+        return url;
+    }
+    if (url.indexOf("//") === 0) {
+        return "http:" + url;
+    }
+    return "http://" + url;
+}
+
 function redirectorGo() {
     let redirector_input = document.getElementById("redirector-input");
-    let redirector_input_value = redirector_input.value.trim();
+    let redirector_input_value = (redirector_input.value || "").trim();
     if (redirector_input_value == "" || redirector_input_value == "https://" || redirector_input_value == "http://") {
         showToast("Enter a valid URL.", 3000);
         return;
     }
 
+    let target = normalize_redirect_url(redirector_input_value);
+
     let redirector_history_store_raw = localStorage.getItem("redirector_history");
 
     if (redirector_history_store_raw == null) {
-        localStorage.setItem("redirector_history", JSON.stringify([redirector_input_value]));
+        localStorage.setItem("redirector_history", JSON.stringify([target]));
     } else {
         let redirector_history_store = JSON.parse(redirector_history_store_raw);
-        redirector_history_store.unshift(redirector_input_value);
+        redirector_history_store.unshift(target);
         localStorage.setItem("redirector_history", JSON.stringify(redirector_history_store));
     }
 
-    window.location = redirector_input_value;
+    window.location = target;
 }
 
 const default_pinned_websites = [
@@ -191,8 +210,8 @@ function lite_mode_enabled() {
 
 function set_lite_mode_class(enabled) {
     let cls = document.documentElement.className || "";
-    cls = cls.replace(/\s*lite-mode\b/g, "");
-    if (enabled) cls += " lite-mode";
+    cls = cls.replace(/\s*lite-mode\b/g, "").trim();
+    if (enabled) cls = (cls + " lite-mode").trim();
     document.documentElement.className = cls;
 }
 

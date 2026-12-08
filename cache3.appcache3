@@ -1,11 +1,14 @@
 CACHE MANIFEST
-# v2.0 lite-mode: HTTPS lonely-host shortcuts + low-RAM PS5 default (12/07/26)
+# v2.1 http-127dns: plain-HTTP lonely-host shortcuts + AppCache FALLBACK for 127.0.0.1 DNS (12/07/26)
 # Heavy background MP4s are intentionally NOT pre-cached; Lite Mode skips them
 # entirely and full-visual mode streams them on demand.
 appcache_handler.js
 custom_host_stuff.js
 index.html
 main.css
+
+FALLBACK:
+/ index.html
 
 NETWORK:
 *
