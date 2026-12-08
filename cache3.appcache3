@@ -1,8 +1,7 @@
-CACHE MANIFEST 
-# add pinned site relapse 04/10/26 00:09 # lonely-host 127.0.0.1 dns fix 12/03/26 #
-background3.mp4
-background.mp4
-wallpaper-ps5.mp4
+CACHE MANIFEST
+# v2.0 lite-mode: HTTPS lonely-host shortcuts + low-RAM PS5 default (12/07/26)
+# Heavy background MP4s are intentionally NOT pre-cached; Lite Mode skips them
+# entirely and full-visual mode streams them on demand.
 appcache_handler.js
 custom_host_stuff.js
 index.html
@@ -10,7 +9,3 @@ main.css
 
 NETWORK:
 *
-
-
-
-

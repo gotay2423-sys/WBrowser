@@ -10,13 +10,19 @@ function onload_setup() {
         if (!Array.isArray(parsed) || parsed.length === 0 || !parsed[0].url) {
             throw new Error("formato incorrecto");
         }
-        // Fusionar nuevos defaults (p. ej. lonely-host) sin perder los favoritos del usuario
-        merge_default_pinned(parsed);
+        // Rewrite legacy plain-HTTP / stale-query Lonely-host pins in place,
+        // then merge any defaults the user is still missing.
+        let migrated = migrate_legacy_lonely_pins(parsed);
+        let merged = merge_default_pinned(parsed);
+        if (migrated || merged) {
+            localStorage.setItem("redirector_pinned", JSON.stringify(parsed));
+        }
     } catch (e) {
         localStorage.setItem("redirector_pinned", JSON.stringify(default_pinned_websites));
     }
 
     create_redirector_buttons();
+    init_lite_toggle();
 
     document.documentElement.style.overflowX = 'hidden';
     let redirector = document.getElementById("redirector-view");
@@ -78,6 +84,7 @@ function onload_setup() {
 }
 
 // Añade a la lista existente los defaults que falten (por URL), preservando el orden del usuario.
+// Devuelve true si la lista cambió (para que el llamador lo persista).
 function merge_default_pinned(existing) {
     let changed = false;
     for (let i = 0; i < default_pinned_websites.length; i++) {
@@ -91,9 +98,44 @@ function merge_default_pinned(existing) {
             changed = true;
         }
     }
-    if (changed) {
-        localStorage.setItem("redirector_pinned", JSON.stringify(existing));
+    return changed;
+}
+
+// Canonical Lonely-host origin. Plain HTTP cannot register a Service Worker on
+// a non-localhost origin, so every shortcut must use HTTPS.
+const LONELY_HOST_ORIGIN = "https://lonely-host.duckdns.org";
+const LONELY_HOST_PS5_URL = LONELY_HOST_ORIGIN + "/ps5/";
+
+// Rewrites legacy pins (plain-HTTP hub, and /ps5/index.html?realm=...&v=...)
+// to the canonical HTTPS URLs in place. Custom user pins are left untouched,
+// and the user's pin order is preserved.
+function migrate_legacy_lonely_pins(pinned) {
+    let changed = false;
+    for (let i = 0; i < pinned.length; i++) {
+        let entry = pinned[i];
+        let url = typeof entry === "string" ? entry : entry.url;
+        if (typeof url !== "string" || url.indexOf("lonely-host.duckdns.org") === -1) {
+            continue;
+        }
+
+        let migrated = null;
+        if (/\/ps5(\/|\/index\.html)?(\?|$)/.test(url)) {
+            migrated = LONELY_HOST_PS5_URL;
+        } else if (/^http:\/\/lonely-host\.duckdns\.org\/?$/.test(url)) {
+            migrated = LONELY_HOST_ORIGIN + "/";
+        }
+
+        if (!migrated || url === migrated) {
+            continue;
+        }
+        if (typeof entry === "string") {
+            pinned[i] = migrated;
+        } else {
+            entry.url = migrated;
+        }
+        changed = true;
     }
+    return changed;
 }
 
 function redirectorGo() {
@@ -118,12 +160,75 @@ function redirectorGo() {
 }
 
 const default_pinned_websites = [
-    { url: "http://lonely-host.duckdns.org", label: "lonely-host Hub" },
-    { url: "http://lonely-host.duckdns.org/ps5/index.html?realm=midgard&v=5.8", label: "PS5 Host" },
+    { url: LONELY_HOST_ORIGIN + "/", label: "lonely-host Hub" },
+    { url: LONELY_HOST_PS5_URL, label: "PS5 Host" },
     { url: "https://ps5xploit.github.io/umtx/", label: "1.xx - 5.xx" },
     { url: "https://ps5xploit.github.io/relapse/", label: "7.xx - 13.60" },
     { url: "http://ps5shopappkg.pages.dev/", label: "Shop Appkg" }
 ];
+
+/* --------------------------------------------------------------------------
+   Lite / Exploit-Safe Mode
+   PS5 WebKit OOMs when heavy media + GPU layers are alive while the kernel
+   exploit runs. Lite Mode skips the three looping MP4 backgrounds and falls
+   back to flat low-GPU CSS. On by default for PS5 user agents; toggleable.
+   -------------------------------------------------------------------------- */
+function is_ps5_user_agent() {
+    return /PlayStation 5/i.test(navigator.userAgent || "");
+}
+
+function lite_mode_enabled() {
+    let stored = null;
+    try {
+        stored = localStorage.getItem("wbrowser_lite_mode");
+    } catch (e) {
+        stored = null;
+    }
+    if (stored === "1") return true;
+    if (stored === "0") return false;
+    return is_ps5_user_agent();
+}
+
+function set_lite_mode_class(enabled) {
+    let cls = document.documentElement.className || "";
+    cls = cls.replace(/\s*lite-mode\b/g, "");
+    if (enabled) cls += " lite-mode";
+    document.documentElement.className = cls;
+}
+
+function apply_lite_mode(enabled) {
+    set_lite_mode_class(enabled);
+    let btn = document.getElementById("liteToggle");
+    if (btn) {
+        btn.textContent = enabled ? "\u26A1 LITE MODE: ON" : "\u26A1 LITE MODE: OFF";
+        btn.title = enabled
+            ? "Low-RAM mode is ON (background videos disabled). Click for full visuals."
+            : "Low-RAM mode is OFF (background videos enabled). Click for Lite Mode.";
+    }
+    if (enabled && typeof window.wb_stop_background_video === "function") {
+        window.wb_stop_background_video();
+    } else if (!enabled && typeof window.wb_start_background_video === "function") {
+        window.wb_start_background_video();
+    }
+}
+
+function init_lite_toggle() {
+    let btn = document.getElementById("liteToggle");
+    let enabled = lite_mode_enabled();
+    apply_lite_mode(enabled);
+    if (!btn) return;
+
+    btn.addEventListener("click", function () {
+        let next = !lite_mode_enabled();
+        try {
+            localStorage.setItem("wbrowser_lite_mode", next ? "1" : "0");
+        } catch (e) {
+            // Storage unavailable: the class still flips for this session.
+        }
+        // Reload so the <video> element is never created in Lite Mode.
+        window.location.reload();
+    });
+}
 
 function create_redirector_buttons() {
     let redirector_pinned_store_raw = localStorage.getItem("redirector_pinned");
